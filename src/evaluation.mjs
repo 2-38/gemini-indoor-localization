@@ -133,12 +133,15 @@ async function embedLocationReferences(references, embedder, options = {}) {
 				(item) =>
 					cached.model === embedder.model &&
 					cached.dimensions === embedder.dimensions &&
-					item.id === reference.id &&
+					item?.id === reference.id &&
 					item.file === reference.file &&
 					item.mimeType === reference.mimeType &&
 					item.bytes === fingerprint.bytes &&
 					item.sha256 === fingerprint.sha256 &&
-					item.embedding?.length === embedder.dimensions,
+					Array.isArray(item.embedding) &&
+					item.embedding.length === embedder.dimensions &&
+					item.embedding.every(Number.isFinite) &&
+					item.embedding.some((value) => value !== 0),
 			);
 			const embedding = cachedReference
 				? cachedReference.embedding
