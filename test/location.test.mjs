@@ -148,6 +148,24 @@ test("writes and reuses a fingerprinted reference embedding cache", async () => 
 		referenceCachePath: cachePath,
 	});
 	assert.equal(referenceCalls, 2);
+
+	const current = JSON.parse(await readFile(cachePath, "utf8"));
+	const entry = current.references[0];
+	for (const invalid of [null, "10", [null, 1], [0, 0]]) {
+		const before = referenceCalls;
+		const references = [invalid === null ? null : { ...entry, embedding: invalid }];
+		await writeFile(cachePath, JSON.stringify({ ...current, references }));
+		const result = await evaluateLocationQueries({
+			embedder,
+			manifestPath,
+			queryManifestPath,
+			referenceCachePath: cachePath,
+		});
+		assert.equal(referenceCalls, before + 1);
+		assert.equal(result.queries[0].top1Correct, true);
+		const repaired = JSON.parse(await readFile(cachePath, "utf8"));
+		assert.deepEqual(repaired.references[0].embedding, [1, 0]);
+	}
 });
 
 test("validates and loads holdout query manifests", async () => {
