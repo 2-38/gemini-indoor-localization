@@ -609,3 +609,11 @@ test("createGeminiMediaEmbedder reads files, applies the default model, and enfo
 	await writeFile(filePath, Buffer.from("too-large"));
 	await assert.rejects(() => embedder.embed({ filePath }), /over the inline limit/);
 });
+
+test("cosine similarity is invariant to extreme finite embedding scales", () => {
+	for (const scale of [1e200, 1e-200]) {
+		assert.equal(cosineSimilarity([scale, scale], [1, 1]), 1);
+		assert.equal(cosineSimilarity([scale, scale], [-1, 1]), 0);
+		assert.equal(cosineSimilarity([scale, scale], [-1, -1]), -1);
+	}
+});
