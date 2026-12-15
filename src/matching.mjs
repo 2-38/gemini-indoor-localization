@@ -10,16 +10,26 @@ export function cosineSimilarity(left, right) {
 	assertFiniteVector(left, "left vector");
 	assertFiniteVector(right, "right vector");
 
+	// Rescale each vector independently before squaring extreme magnitudes.
+	let leftScale = 0;
+	let rightScale = 0;
+	for (let index = 0; index < left.length; index += 1) {
+		leftScale = Math.max(leftScale, Math.abs(left[index]));
+		rightScale = Math.max(rightScale, Math.abs(right[index]));
+	}
+	if (leftScale === 0 || rightScale === 0) {
+		throw new LocationInputError("Cannot compare a zero-length vector.");
+	}
+
 	let dot = 0;
 	let leftNorm = 0;
 	let rightNorm = 0;
 	for (let index = 0; index < left.length; index += 1) {
-		dot += left[index] * right[index];
-		leftNorm += left[index] ** 2;
-		rightNorm += right[index] ** 2;
-	}
-	if (leftNorm === 0 || rightNorm === 0) {
-		throw new LocationInputError("Cannot compare a zero-length vector.");
+		const a = left[index] / leftScale;
+		const b = right[index] / rightScale;
+		dot += a * b;
+		leftNorm += a * a;
+		rightNorm += b * b;
 	}
 	return dot / Math.sqrt(leftNorm * rightNorm);
 }
