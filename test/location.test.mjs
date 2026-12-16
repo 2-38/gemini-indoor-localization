@@ -617,3 +617,15 @@ test("cosine similarity is invariant to extreme finite embedding scales", () => 
 		assert.equal(cosineSimilarity([scale, scale], [-1, -1]), -1);
 	}
 });
+
+test("an orthogonal reference cannot supply a height to a two-dimensional match", () => {
+	const references = [
+		{ id: "a", location: { floor: "1F", x: 1, y: 2 }, embedding: [1, 0] },
+		{ id: "b", location: { floor: "1F", x: 3, y: 4, z: 8 }, embedding: [0, 1] },
+	];
+	const match = rankLocationCandidates([1, 0], references, { topK: 2 });
+	assert.deepEqual(match.estimate, { floor: "1F", x: 1, y: 2 });
+
+	const withHeight = rankLocationCandidates([0, 1], references, { topK: 2 });
+	assert.equal(withHeight.estimate.z, 8);
+});
