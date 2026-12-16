@@ -111,7 +111,9 @@ function estimateLocation(candidates) {
 			floorCandidates.reduce((sum, item) => sum + item.candidate.location.y * item.weight, 0) /
 			floorWeight,
 	};
-	const zValues = floorCandidates.filter((item) => item.candidate.location.z !== undefined);
+	const zValues = floorCandidates.filter(
+		(item) => item.weight > 0 && item.candidate.location.z !== undefined,
+	);
 	if (zValues.length > 0) {
 		location.z =
 			zValues.reduce((sum, item) => sum + item.candidate.location.z * item.weight, 0) /
