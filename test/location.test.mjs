@@ -629,3 +629,35 @@ test("an orthogonal reference cannot supply a height to a two-dimensional match"
 	const withHeight = rankLocationCandidates([0, 1], references, { topK: 2 });
 	assert.equal(withHeight.estimate.z, 8);
 });
+
+test("query manifest infers MIME type from trimmed file path and preserves explicit expectedReferenceId", () => {
+	const parsed = parseLocationQueryManifest(
+		JSON.stringify([
+			{
+				id: "q-trim",
+				file: "  captures/desk.png  ",
+				expectedReferenceId: "ref-a",
+				expected_reference_id: null,
+			},
+			{
+				id: "q-unknown",
+				file: "captures/hall.jpg",
+				expected_reference_id: null,
+			},
+		]),
+	);
+	assert.deepEqual(parsed, [
+		{
+			expectedReferenceId: "ref-a",
+			file: "captures/desk.png",
+			id: "q-trim",
+			mimeType: "image/png",
+		},
+		{
+			expectedReferenceId: null,
+			file: "captures/hall.jpg",
+			id: "q-unknown",
+			mimeType: "image/jpeg",
+		},
+	]);
+});

@@ -115,19 +115,21 @@ export function parseLocationQueryManifest(value, options = {}) {
 			throw new LocationInputError(`${manifestPath} contains duplicate query id ${id}.`);
 		}
 		seenIds.add(id);
+		const file = requireNonEmptyString(row.file, `${label}.file`);
+		const rawExpectedReferenceId =
+			row.expectedReferenceId !== undefined
+				? row.expectedReferenceId
+				: row.expected_reference_id;
 		return {
 			expectedReferenceId:
-				row.expectedReferenceId === null || row.expected_reference_id === null
+				rawExpectedReferenceId === null
 					? null
-					: requireNonEmptyString(
-							row.expectedReferenceId ?? row.expected_reference_id,
-							`${label}.expectedReferenceId`,
-						),
-			file: requireNonEmptyString(row.file, `${label}.file`),
+					: requireNonEmptyString(rawExpectedReferenceId, `${label}.expectedReferenceId`),
+			file,
 			id,
 			mimeType:
 				row.mimeType === undefined
-					? inferMediaMimeType(row.file)
+					? inferMediaMimeType(file)
 					: requireMediaMimeType(row.mimeType, label),
 		};
 	});
