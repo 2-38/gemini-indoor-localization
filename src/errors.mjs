@@ -43,14 +43,14 @@ export function requireMediaMimeType(value, label) {
 }
 export function requireValue(args, index, optionName) {
 	const value = args[index + 1];
-	if (!value || value.startsWith("--")) {
+	if (!value || !value.trim() || value.startsWith("--")) {
 		throw new LocationInputError(`${optionName} requires a value.`);
 	}
 	return value;
 }
 export function parsePositiveInteger(value, optionName) {
 	const parsed = Number(value);
-	if (!Number.isInteger(parsed) || parsed < 1) {
+	if (!Number.isSafeInteger(parsed) || parsed < 1) {
 		throw new LocationInputError(`${optionName} must be a positive integer.`);
 	}
 	return parsed;
