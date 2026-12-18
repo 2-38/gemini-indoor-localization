@@ -664,9 +664,9 @@ test("query manifest infers MIME type from trimmed file path and preserves expli
 
 test("blank thresholds cannot silently turn into zero and unsafe top-k is rejected", () => {
 	const args = ["--manifest", "locations.json", "--query", "query.jpg"];
-	for (const flag of ["--min-score", "--min-margin"]) {
+	for (const [flag, field] of [["--min-score", "minScore"], ["--min-margin", "minMargin"]]) {
 		assert.throws(() => parseLocationArgs([...args, flag, " \t "]), /requires a value/);
-		assert.doesNotThrow(() => parseLocationArgs([...args, flag, "0"]));
+		assert.equal(parseLocationArgs([...args, flag, "0"])[field], 0);
 	}
 	assert.throws(() => parseLocationArgs([...args, "--top-k", "9007199254740993"]), /positive integer/);
 });
