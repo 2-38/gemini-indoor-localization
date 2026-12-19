@@ -670,3 +670,17 @@ test("blank thresholds cannot silently turn into zero and unsafe top-k is reject
 	}
 	assert.throws(() => parseLocationArgs([...args, "--top-k", "9007199254740993"]), /positive integer/);
 });
+
+test("a one-result display still considers the hidden runner-up for ambiguity", () => {
+	const references = ["a", "b"].map((id) => ({
+		id,
+		embedding: [1, 0],
+		location: { floor: id, x: 0, y: 0 },
+	}));
+	const result = rankLocationCandidates([1, 0], references, { topK: 1, minMargin: 0.1 });
+	assert.equal(result.candidates.length, 1);
+	assert.equal(result.evidence.candidateCount, 2);
+	assert.equal(result.evidence.margin, 0);
+	assert.equal(result.status, "ambiguous");
+	assert.equal(result.estimate, null);
+});
