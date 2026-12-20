@@ -199,6 +199,14 @@ Gemini Embedding 2で参照写真・動画と撮影画像・短い動画を比�
 
 このリポジトリは実験段階のOSSです。建物ごとに参照データとholdoutデータを分けて精度を検証し、`ambiguous`や`no_match`を含めて運用可否を判断してください。APIキー、建物の写真、Embeddingキャッシュはコミットしないでください。
 
+## Feedback & Feature Requests
+
+Both humans and AI agents can submit bug reports or feature requests through the unified intake (please do not include personal data, secrets, or credentials):
+
+- Guide & API spec: https://kan.2-38.com/en/feedback
+- Agent skill: https://kan.2-38.com/SKILL.md
+- Public MCP: `https://kan.2-38.com/mcp` (`get_feedback_challenge` → `submit_feedback` with `project: "kandotrun/gemini-indoor-localization"`)
+
 ## License
 
 [MIT](LICENSE)
