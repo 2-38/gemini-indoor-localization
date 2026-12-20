@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -15,6 +15,7 @@ import {
 	LocationInputError,
 	loadLocationManifest,
 	loadLocationQueryManifest,
+	locateMedia,
 	parseLocationManifest,
 	parseLocationArgs,
 	parseLocationQueryManifest,
@@ -683,4 +684,107 @@ test("a one-result display still considers the hidden runner-up for ambiguity", 
 	assert.equal(result.evidence.margin, 0);
 	assert.equal(result.status, "ambiguous");
 	assert.equal(result.estimate, null);
+});
+
+test("rejects invalid ranking options and query media before calling the embedder", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "gemini-indoor-localization-"));
+	try {
+		await mkdir(path.join(root, "reference"));
+		await mkdir(path.join(root, "holdout"));
+		await writeFile(path.join(root, "reference", "a.jpg"), Buffer.from("ref-a"));
+		await writeFile(path.join(root, "holdout", "q.jpg"), Buffer.from("query"));
+		await writeFile(path.join(root, "holdout", "notes.txt"), Buffer.from("not-media"));
+		const manifestPath = path.join(root, "references.json");
+		const queryManifestPath = path.join(root, "queries.json");
+		await writeFile(
+			manifestPath,
+			JSON.stringify([{ id: "a", file: "reference/a.jpg", location: { floor: "1F", x: 0, y: 0 } }]),
+		);
+		await writeFile(
+			queryManifestPath,
+			JSON.stringify([{ id: "q", file: "holdout/q.jpg", expectedReferenceId: "a" }]),
+		);
+		let embedCalls = 0;
+		const embedder = {
+			dimensions: 2,
+			model: "test-embedder",
+			embed: async () => {
+				embedCalls += 1;
+				return [1, 0];
+			},
+		};
+
+		await assert.rejects(
+			() =>
+				evaluateLocationQueries({
+					embedder,
+					manifestPath,
+					queryManifestPath,
+					topK: 0,
+				}),
+			(error) => error instanceof LocationInputError && /topK must be a positive integer/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+
+		await assert.rejects(
+			() =>
+				evaluateLocationQueries({
+					embedder,
+					manifestPath,
+					queryManifestPath,
+					topK: Number.MAX_SAFE_INTEGER + 1,
+				}),
+			(error) => error instanceof LocationInputError && /topK must be a positive integer/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+
+		await assert.rejects(
+			() =>
+				evaluateLocationQueries({
+					embedder,
+					manifestPath,
+					minScore: 2,
+					queryManifestPath,
+				}),
+			(error) => error instanceof LocationInputError && /minScore must be between -1 and 1/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+
+		await assert.rejects(
+			() =>
+				locateMedia({
+					embedder,
+					manifestPath,
+					minMargin: -0.1,
+					queryPath: path.join(root, "holdout", "q.jpg"),
+				}),
+			(error) => error instanceof LocationInputError && /minMargin must be between 0 and 2/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+
+		await assert.rejects(
+			() =>
+				locateMedia({
+					embedder,
+					manifestPath,
+					queryPath: path.join(root, "holdout", "notes.txt"),
+				}),
+			(error) => error instanceof LocationInputError && /Unsupported media extension \.txt/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+
+		await assert.rejects(
+			() =>
+				locateMedia({
+					embedder,
+					manifestPath,
+					queryMimeType: "image/webp",
+					queryPath: path.join(root, "holdout", "q.jpg"),
+				}),
+			(error) => error instanceof LocationInputError && /query\.mimeType must be/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });

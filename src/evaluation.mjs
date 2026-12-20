@@ -1,36 +1,42 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { LocationInputError } from "./errors.mjs";
+import { LocationInputError, requireMediaMimeType } from "./errors.mjs";
 import {
 	fingerprintLocationMedia,
 	inferMediaMimeType,
 	loadLocationManifest,
 	loadLocationQueryManifest,
 } from "./manifest.mjs";
-import { rankLocationCandidates } from "./matching.mjs";
+import { normalizeRankingOptions, rankLocationCandidates } from "./matching.mjs";
 
 export async function locateMedia(options) {
+	const rankingOptions = normalizeRankingOptions(options);
+	const queryPath = path.resolve(options.queryPath);
+	const queryMimeType =
+		options.queryMimeType === undefined
+			? inferMediaMimeType(queryPath)
+			: requireMediaMimeType(options.queryMimeType, "query");
 	const references = await loadLocationManifest(options.manifestPath);
 	const embeddedReferences = (
 		await embedLocationReferences(references, options.embedder, {
 			cachePath: options.referenceCachePath,
 		})
 	).references;
-	const queryPath = path.resolve(options.queryPath);
 	const queryEmbedding = await options.embedder.embed({
 		filePath: queryPath,
-		mimeType: options.queryMimeType ?? inferMediaMimeType(queryPath),
+		mimeType: queryMimeType,
 	});
 	return {
 		model: options.embedder.model,
 		dimensions: options.embedder.dimensions,
 		query: queryPath,
-		...rankLocationCandidates(queryEmbedding, embeddedReferences, options),
+		...rankLocationCandidates(queryEmbedding, embeddedReferences, rankingOptions),
 	};
 }
 
 export async function evaluateLocationQueries(options) {
+	const rankingOptions = normalizeRankingOptions(options);
 	const references = await loadLocationManifest(options.manifestPath);
 	const queries = await loadLocationQueryManifest(options.queryManifestPath);
 	const referenceById = new Map(references.map((reference) => [reference.id, reference]));
@@ -76,7 +82,7 @@ export async function evaluateLocationQueries(options) {
 				filePath: query.filePath,
 				mimeType: query.mimeType,
 			});
-			const ranking = rankLocationCandidates(queryEmbedding, embeddedReferences, options);
+			const ranking = rankLocationCandidates(queryEmbedding, embeddedReferences, rankingOptions);
 			const topCandidate = ranking.candidates[0];
 			results.push({
 				...ranking,
