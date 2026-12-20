@@ -34,12 +34,11 @@ export function cosineSimilarity(left, right) {
 	return dot / Math.sqrt(leftNorm * rightNorm);
 }
 
-export function rankLocationCandidates(queryEmbedding, references, options = {}) {
-	assertFiniteVector(queryEmbedding, "query embedding");
+export function normalizeRankingOptions(options = {}) {
 	const topK = options.topK ?? DEFAULT_TOP_K;
 	const minScore = options.minScore ?? DEFAULT_MIN_SCORE;
 	const minMargin = options.minMargin ?? DEFAULT_MIN_MARGIN;
-	if (!Number.isInteger(topK) || topK < 1) {
+	if (!Number.isSafeInteger(topK) || topK < 1) {
 		throw new LocationInputError("topK must be a positive integer.");
 	}
 	if (!Number.isFinite(minScore) || minScore < -1 || minScore > 1) {
@@ -48,6 +47,12 @@ export function rankLocationCandidates(queryEmbedding, references, options = {})
 	if (!Number.isFinite(minMargin) || minMargin < 0 || minMargin > 2) {
 		throw new LocationInputError("minMargin must be between 0 and 2.");
 	}
+	return { minMargin, minScore, topK };
+}
+
+export function rankLocationCandidates(queryEmbedding, references, options = {}) {
+	assertFiniteVector(queryEmbedding, "query embedding");
+	const { minMargin, minScore, topK } = normalizeRankingOptions(options);
 
 	const rankedCandidates = references
 		.map((reference) => ({

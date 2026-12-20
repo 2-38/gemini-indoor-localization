@@ -1,36 +1,43 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { LocationInputError } from "./errors.mjs";
+import { LocationInputError, requireMediaMimeType } from "./errors.mjs";
 import {
 	fingerprintLocationMedia,
 	inferMediaMimeType,
 	loadLocationManifest,
 	loadLocationQueryManifest,
 } from "./manifest.mjs";
-import { rankLocationCandidates } from "./matching.mjs";
+import { normalizeRankingOptions, rankLocationCandidates } from "./matching.mjs";
 
 export async function locateMedia(options) {
+	const rankingOptions = normalizeRankingOptions(options);
+	const queryPath = path.resolve(options.queryPath);
+	const queryMimeType =
+		options.queryMimeType === undefined
+			? inferMediaMimeType(queryPath)
+			: requireMediaMimeType(options.queryMimeType, "query");
+	await assertReadableFile(queryPath, "query media file");
 	const references = await loadLocationManifest(options.manifestPath);
 	const embeddedReferences = (
 		await embedLocationReferences(references, options.embedder, {
 			cachePath: options.referenceCachePath,
 		})
 	).references;
-	const queryPath = path.resolve(options.queryPath);
 	const queryEmbedding = await options.embedder.embed({
 		filePath: queryPath,
-		mimeType: options.queryMimeType ?? inferMediaMimeType(queryPath),
+		mimeType: queryMimeType,
 	});
 	return {
 		model: options.embedder.model,
 		dimensions: options.embedder.dimensions,
 		query: queryPath,
-		...rankLocationCandidates(queryEmbedding, embeddedReferences, options),
+		...rankLocationCandidates(queryEmbedding, embeddedReferences, rankingOptions),
 	};
 }
 
 export async function evaluateLocationQueries(options) {
+	const rankingOptions = normalizeRankingOptions(options);
 	const references = await loadLocationManifest(options.manifestPath);
 	const queries = await loadLocationQueryManifest(options.queryManifestPath);
 	const referenceById = new Map(references.map((reference) => [reference.id, reference]));
@@ -76,7 +83,7 @@ export async function evaluateLocationQueries(options) {
 				filePath: query.filePath,
 				mimeType: query.mimeType,
 			});
-			const ranking = rankLocationCandidates(queryEmbedding, embeddedReferences, options);
+			const ranking = rankLocationCandidates(queryEmbedding, embeddedReferences, rankingOptions);
 			const topCandidate = ranking.candidates[0];
 			results.push({
 				...ranking,
@@ -239,4 +246,17 @@ function summarizeLocationMetrics(results, evaluationComplete) {
 
 function ratio(numerator, denominator) {
 	return denominator === 0 ? null : numerator / denominator;
+}
+
+async function assertReadableFile(filePath, label) {
+	try {
+		const info = await stat(filePath);
+		if (!info.isFile()) {
+			throw new LocationInputError(`${label} is not a file: ${filePath}`);
+		}
+		await access(filePath, constants.R_OK);
+	} catch (error) {
+		if (error instanceof LocationInputError) throw error;
+		throw new LocationInputError(`Cannot read ${label} ${filePath}.`);
+	}
 }
