@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { LocationInputError, requireMediaMimeType } from "./errors.mjs";
@@ -17,6 +17,7 @@ export async function locateMedia(options) {
 		options.queryMimeType === undefined
 			? inferMediaMimeType(queryPath)
 			: requireMediaMimeType(options.queryMimeType, "query");
+	await assertReadableFile(queryPath, "query media file");
 	const references = await loadLocationManifest(options.manifestPath);
 	const embeddedReferences = (
 		await embedLocationReferences(references, options.embedder, {
@@ -245,4 +246,17 @@ function summarizeLocationMetrics(results, evaluationComplete) {
 
 function ratio(numerator, denominator) {
 	return denominator === 0 ? null : numerator / denominator;
+}
+
+async function assertReadableFile(filePath, label) {
+	try {
+		const info = await stat(filePath);
+		if (!info.isFile()) {
+			throw new LocationInputError(`${label} is not a file: ${filePath}`);
+		}
+		await access(filePath, constants.R_OK);
+	} catch (error) {
+		if (error instanceof LocationInputError) throw error;
+		throw new LocationInputError(`Cannot read ${label} ${filePath}.`);
+	}
 }

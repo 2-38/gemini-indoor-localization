@@ -784,6 +784,34 @@ test("rejects invalid ranking options and query media before calling the embedde
 			(error) => error instanceof LocationInputError && /query\.mimeType must be/.test(error.message),
 		);
 		assert.equal(embedCalls, 0);
+
+		const cachePath = path.join(root, "cache", "embeddings.json");
+		await assert.rejects(
+			() =>
+				locateMedia({
+					embedder,
+					manifestPath,
+					queryPath: path.join(root, "holdout", "missing.jpg"),
+					referenceCachePath: cachePath,
+				}),
+			(error) =>
+				error instanceof LocationInputError && /Cannot read query media file/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
+		await assert.rejects(() => readFile(cachePath), { code: "ENOENT" });
+
+		const dirAsMedia = path.join(root, "holdout", "folder.jpg");
+		await mkdir(dirAsMedia);
+		await assert.rejects(
+			() =>
+				locateMedia({
+					embedder,
+					manifestPath,
+					queryPath: dirAsMedia,
+				}),
+			(error) => error instanceof LocationInputError && /is not a file/.test(error.message),
+		);
+		assert.equal(embedCalls, 0);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
