@@ -822,13 +822,21 @@ test("rejects invalid ranking options and query media before calling the embedde
 	}
 });
 
-test("executes CLI when invoked through a symlinked bin entrypoint", async () => {
+test("executes CLI when invoked through a symlinked bin entrypoint", async (t) => {
 	const execFileAsync = promisify(execFile);
 	const cliPath = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
 	const root = await mkdtemp(path.join(tmpdir(), "gemini-indoor-localization-cli-"));
 	try {
 		const binLink = path.join(root, "gemini-indoor-localize");
-		await symlink(cliPath, binLink);
+		try {
+			await symlink(cliPath, binLink);
+		} catch (error) {
+			if (process.platform === "win32" && error?.code === "EPERM") {
+				t.skip("symlink creation requires elevated privileges on Windows");
+				return;
+			}
+			throw error;
+		}
 
 		assert.equal(isCliEntryPoint(binLink), true);
 		assert.equal(isCliEntryPoint(path.join(root, "missing-cli.mjs")), false);
