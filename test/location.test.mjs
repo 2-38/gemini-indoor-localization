@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import { CLI_USAGE, isCliEntryPoint } from "../src/cli.mjs";
 
 import {
 	cosineSimilarity,
@@ -812,6 +817,31 @@ test("rejects invalid ranking options and query media before calling the embedde
 			(error) => error instanceof LocationInputError && /is not a file/.test(error.message),
 		);
 		assert.equal(embedCalls, 0);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("executes CLI when invoked through a symlinked bin entrypoint", async () => {
+	const execFileAsync = promisify(execFile);
+	const cliPath = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
+	const root = await mkdtemp(path.join(tmpdir(), "gemini-indoor-localization-cli-"));
+	try {
+		const binLink = path.join(root, "gemini-indoor-localize");
+		await symlink(cliPath, binLink);
+
+		assert.equal(isCliEntryPoint(binLink), true);
+		assert.equal(isCliEntryPoint(path.join(root, "missing-cli.mjs")), false);
+		assert.equal(isCliEntryPoint(undefined), false);
+
+		const helpRun = await execFileAsync(process.execPath, [binLink, "--help"]);
+		assert.equal(helpRun.stdout, `${CLI_USAGE}\n`);
+
+		await assert.rejects(
+			() => execFileAsync(process.execPath, [binLink, "--unknown-flag"]),
+			(error) =>
+				error.code === 1 && /Unknown location argument: --unknown-flag/.test(error.stderr),
+		);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
