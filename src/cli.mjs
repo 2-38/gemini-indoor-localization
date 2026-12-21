@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import {
 	createGeminiMediaEmbedder,
@@ -59,7 +60,16 @@ export async function main(args = process.argv.slice(2), env = process.env) {
 	return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+export function isCliEntryPoint(entryPath = process.argv[1], moduleUrl = import.meta.url) {
+	if (!entryPath) return false;
+	try {
+		return realpathSync(entryPath) === realpathSync(fileURLToPath(moduleUrl));
+	} catch {
+		return false;
+	}
+}
+
+if (isCliEntryPoint()) {
 	main().catch((error) => {
 		console.error(error instanceof Error ? error.message : "Unknown location inference failure.");
 		process.exitCode = 1;
