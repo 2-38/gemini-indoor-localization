@@ -1,14 +1,19 @@
 import { DEFAULT_MIN_MARGIN, DEFAULT_MIN_SCORE, DEFAULT_TOP_K } from "./constants.mjs";
-import { LocationInputError, assertFiniteVector } from "./errors.mjs";
+import {
+	LocationInputError,
+	assertFiniteVector,
+	requireFiniteNumber,
+	requireNonEmptyString,
+} from "./errors.mjs";
 
 export function cosineSimilarity(left, right) {
+	assertFiniteVector(left, "left vector");
+	assertFiniteVector(right, "right vector");
 	if (left.length !== right.length) {
 		throw new LocationInputError(
 			`Cannot compare vectors with dimensions ${left.length} and ${right.length}.`,
 		);
 	}
-	assertFiniteVector(left, "left vector");
-	assertFiniteVector(right, "right vector");
 
 	// Rescale each vector independently before squaring extreme magnitudes.
 	let leftScale = 0;
@@ -31,7 +36,8 @@ export function cosineSimilarity(left, right) {
 		leftNorm += a * a;
 		rightNorm += b * b;
 	}
-	return dot / Math.sqrt(leftNorm * rightNorm);
+	const similarity = dot / Math.sqrt(leftNorm * rightNorm);
+	return Math.max(-1, Math.min(1, similarity));
 }
 
 export function normalizeRankingOptions(options = {}) {
@@ -50,21 +56,48 @@ export function normalizeRankingOptions(options = {}) {
 	return { minMargin, minScore, topK };
 }
 
+function normalizeRankedReference(reference, index) {
+	const label = `reference ${index + 1}`;
+	if (!reference || typeof reference !== "object" || Array.isArray(reference)) {
+		throw new LocationInputError(`${label} must be an object.`);
+	}
+	const id = requireNonEmptyString(reference.id, `${label}.id`);
+	const location = reference.location;
+	if (!location || typeof location !== "object" || Array.isArray(location)) {
+		throw new LocationInputError(`${label}.location must be an object.`);
+	}
+	const floor = requireNonEmptyString(location.floor, `${label}.location.floor`);
+	const x = requireFiniteNumber(location.x, `${label}.location.x`);
+	const y = requireFiniteNumber(location.y, `${label}.location.y`);
+	const z =
+		location.z === undefined
+			? undefined
+			: requireFiniteNumber(location.z, `${label}.location.z`);
+	return {
+		...reference,
+		id,
+		location: z === undefined ? { floor, x, y } : { floor, x, y, z },
+	};
+}
+
 export function rankLocationCandidates(queryEmbedding, references, options = {}) {
 	assertFiniteVector(queryEmbedding, "query embedding");
 	const { minMargin, minScore, topK } = normalizeRankingOptions(options);
+	if (!Array.isArray(references) || references.length === 0) {
+		throw new LocationInputError("At least one location reference is required.");
+	}
 
 	const rankedCandidates = references
-		.map((reference) => ({
-			...reference,
-			score: cosineSimilarity(queryEmbedding, reference.embedding),
-		}))
+		.map((reference, index) => {
+			const normalized = normalizeRankedReference(reference, index);
+			return {
+				...normalized,
+				score: cosineSimilarity(queryEmbedding, normalized.embedding),
+			};
+		})
 		.sort((left, right) => right.score - left.score || left.id.localeCompare(right.id));
 	const candidates = rankedCandidates.slice(0, topK);
 	const top = rankedCandidates[0];
-	if (!top) {
-		throw new LocationInputError("At least one location reference is required.");
-	}
 	const second = rankedCandidates[1];
 	const margin = second ? top.score - second.score : null;
 	const status =
@@ -93,7 +126,10 @@ function estimateLocation(candidates) {
 		weight: Math.max(candidate.score, 0) ** 4,
 	}));
 	const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
-	if (totalWeight === 0) return weighted[0].candidate.location;
+	if (totalWeight === 0) {
+		const { floor, x, y, z } = weighted[0].candidate.location;
+		return z === undefined ? { floor, x, y } : { floor, x, y, z };
+	}
 
 	const floorWeights = new Map();
 	for (const item of weighted) {
