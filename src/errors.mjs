@@ -13,12 +13,13 @@ export class LocationEmbeddingError extends Error {
 }
 
 export function assertFiniteVector(values, label) {
-	if (
-		!Array.isArray(values) ||
-		values.length === 0 ||
-		values.some((value) => !Number.isFinite(value))
-	) {
+	if (!Array.isArray(values) || values.length === 0) {
 		throw new LocationInputError(`${label} must be a non-empty finite vector.`);
+	}
+	for (let index = 0; index < values.length; index += 1) {
+		if (!(index in values) || !Number.isFinite(values[index])) {
+			throw new LocationInputError(`${label} must be a non-empty finite vector.`);
+		}
 	}
 }
 export function requireNonEmptyString(value, label) {

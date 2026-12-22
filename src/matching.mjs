@@ -61,12 +61,14 @@ function normalizeRankedReference(reference, index) {
 	if (!reference || typeof reference !== "object" || Array.isArray(reference)) {
 		throw new LocationInputError(`${label} must be an object.`);
 	}
-	const id = requireNonEmptyString(reference.id, `${label}.id`);
+	requireNonEmptyString(reference.id, `${label}.id`);
+	const id = reference.id;
 	const location = reference.location;
 	if (!location || typeof location !== "object" || Array.isArray(location)) {
 		throw new LocationInputError(`${label}.location must be an object.`);
 	}
-	const floor = requireNonEmptyString(location.floor, `${label}.location.floor`);
+	requireNonEmptyString(location.floor, `${label}.location.floor`);
+	const floor = location.floor;
 	const x = requireFiniteNumber(location.x, `${label}.location.x`);
 	const y = requireFiniteNumber(location.y, `${label}.location.y`);
 	const z =
@@ -87,15 +89,18 @@ export function rankLocationCandidates(queryEmbedding, references, options = {})
 		throw new LocationInputError("At least one location reference is required.");
 	}
 
-	const rankedCandidates = references
-		.map((reference, index) => {
-			const normalized = normalizeRankedReference(reference, index);
-			return {
-				...normalized,
-				score: cosineSimilarity(queryEmbedding, normalized.embedding),
-			};
-		})
-		.sort((left, right) => right.score - left.score || left.id.localeCompare(right.id));
+	const rankedCandidates = [];
+	for (let index = 0; index < references.length; index += 1) {
+		const reference = index in references ? references[index] : undefined;
+		const normalized = normalizeRankedReference(reference, index);
+		rankedCandidates.push({
+			...normalized,
+			score: cosineSimilarity(queryEmbedding, normalized.embedding),
+		});
+	}
+	rankedCandidates.sort(
+		(left, right) => right.score - left.score || left.id.localeCompare(right.id),
+	);
 	const candidates = rankedCandidates.slice(0, topK);
 	const top = rankedCandidates[0];
 	const second = rankedCandidates[1];

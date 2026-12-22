@@ -918,4 +918,46 @@ test("cosineSimilarity and rankLocationCandidates reject malformed direct JS API
 	assert.equal(zeroWeight.status, "matched");
 	assert.deepEqual(zeroWeight.estimate, sourceLocation);
 	assert.notEqual(zeroWeight.estimate, sourceLocation);
+
+	// Sparse vectors and sparse reference arrays must fail with LocationInputError
+	assert.throws(
+		() => cosineSimilarity(new Array(1), [1]),
+		(error) => error instanceof LocationInputError && /left vector must be/.test(error.message),
+	);
+	const sparseVector = [1];
+	sparseVector.length = 2;
+	assert.throws(
+		() => cosineSimilarity([1, 0], sparseVector),
+		(error) => error instanceof LocationInputError && /right vector must be/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates(new Array(1), [{ id: "a", location: sourceLocation, embedding: [1] }]),
+		(error) => error instanceof LocationInputError && /query embedding must be/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates([1], new Array(1)),
+		(error) => error instanceof LocationInputError && /reference 1 must be an object/.test(error.message),
+	);
+	const partialSparseRefs = [{ id: "a", location: sourceLocation, embedding: [1, 0] }];
+	partialSparseRefs.length = 2;
+	assert.throws(
+		() => rankLocationCandidates([1, 0], partialSparseRefs),
+		(error) => error instanceof LocationInputError && /reference 2 must be an object/.test(error.message),
+	);
+
+	// Preserve exact id and floor strings for direct API callers without silently trimming
+	const untrimmed = rankLocationCandidates(
+		[1, 0],
+		[
+			{ id: " a ", location: { floor: "1F", x: 0, y: 0 }, embedding: [1, 0] },
+			{ id: "a", location: { floor: "1F ", x: 10, y: 0 }, embedding: [1, 0] },
+		],
+		{ minMargin: 0, minScore: 0.5 },
+	);
+	assert.equal(untrimmed.status, "matched");
+	assert.deepEqual(
+		untrimmed.candidates.map((candidate) => candidate.id),
+		[" a ", "a"],
+	);
+	assert.deepEqual(untrimmed.estimate, { floor: "1F", x: 0, y: 0 });
 });
