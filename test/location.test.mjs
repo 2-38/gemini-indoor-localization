@@ -854,3 +854,110 @@ test("executes CLI when invoked through a symlinked bin entrypoint", async (t) =
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+test("cosineSimilarity and rankLocationCandidates reject malformed direct JS API inputs with LocationInputError", () => {
+	assert.throws(
+		() => cosineSimilarity(null, [1, 0]),
+		(error) => error instanceof LocationInputError && /left vector must be/.test(error.message),
+	);
+	assert.throws(
+		() => cosineSimilarity([1, 0], undefined),
+		(error) => error instanceof LocationInputError && /right vector must be/.test(error.message),
+	);
+	assert.throws(
+		() => cosineSimilarity("ab", [1, 2, 3]),
+		(error) => error instanceof LocationInputError && /left vector must be/.test(error.message),
+	);
+
+	assert.throws(
+		() => rankLocationCandidates([1, 0], null),
+		(error) =>
+			error instanceof LocationInputError && /At least one location reference/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates([1, 0], [null]),
+		(error) => error instanceof LocationInputError && /reference 1 must be an object/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates([1, 0], [{ id: " ", location: { floor: "1F", x: 0, y: 0 }, embedding: [1, 0] }]),
+		(error) => error instanceof LocationInputError && /reference 1\.id must be/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates([1, 0], [{ id: "a", embedding: [1, 0] }]),
+		(error) =>
+			error instanceof LocationInputError && /reference 1\.location must be an object/.test(error.message),
+	);
+	assert.throws(
+		() =>
+			rankLocationCandidates([1, 0], [
+				{ id: "a", location: { floor: "1F", x: Number.NaN, y: 0 }, embedding: [1, 0] },
+			]),
+		(error) =>
+			error instanceof LocationInputError && /reference 1\.location\.x must be a finite number/.test(error.message),
+	);
+	assert.throws(
+		() =>
+			rankLocationCandidates([1, 0], [
+				{ id: "a", location: { floor: "1F", x: 0, y: 0, z: Number.POSITIVE_INFINITY }, embedding: [1, 0] },
+			]),
+		(error) =>
+			error instanceof LocationInputError && /reference 1\.location\.z must be a finite number/.test(error.message),
+	);
+	assert.throws(
+		() =>
+			rankLocationCandidates([1, 0], [{ id: "a", location: { floor: "1F", x: 0, y: 0 } }]),
+		(error) => error instanceof LocationInputError && /right vector must be/.test(error.message),
+	);
+
+	const sourceLocation = { floor: "1F", x: 2, y: 3 };
+	const zeroWeight = rankLocationCandidates(
+		[1, 0],
+		[{ id: "a", location: sourceLocation, embedding: [-1, 0] }],
+		{ minScore: -1 },
+	);
+	assert.equal(zeroWeight.status, "matched");
+	assert.deepEqual(zeroWeight.estimate, sourceLocation);
+	assert.notEqual(zeroWeight.estimate, sourceLocation);
+
+	// Sparse vectors and sparse reference arrays must fail with LocationInputError
+	assert.throws(
+		() => cosineSimilarity(new Array(1), [1]),
+		(error) => error instanceof LocationInputError && /left vector must be/.test(error.message),
+	);
+	const sparseVector = [1];
+	sparseVector.length = 2;
+	assert.throws(
+		() => cosineSimilarity([1, 0], sparseVector),
+		(error) => error instanceof LocationInputError && /right vector must be/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates(new Array(1), [{ id: "a", location: sourceLocation, embedding: [1] }]),
+		(error) => error instanceof LocationInputError && /query embedding must be/.test(error.message),
+	);
+	assert.throws(
+		() => rankLocationCandidates([1], new Array(1)),
+		(error) => error instanceof LocationInputError && /reference 1 must be an object/.test(error.message),
+	);
+	const partialSparseRefs = [{ id: "a", location: sourceLocation, embedding: [1, 0] }];
+	partialSparseRefs.length = 2;
+	assert.throws(
+		() => rankLocationCandidates([1, 0], partialSparseRefs),
+		(error) => error instanceof LocationInputError && /reference 2 must be an object/.test(error.message),
+	);
+
+	// Preserve exact id and floor strings for direct API callers without silently trimming
+	const untrimmed = rankLocationCandidates(
+		[1, 0],
+		[
+			{ id: " a ", location: { floor: "1F", x: 0, y: 0 }, embedding: [1, 0] },
+			{ id: "a", location: { floor: "1F ", x: 10, y: 0 }, embedding: [1, 0] },
+		],
+		{ minMargin: 0, minScore: 0.5 },
+	);
+	assert.equal(untrimmed.status, "matched");
+	assert.deepEqual(
+		untrimmed.candidates.map((candidate) => candidate.id),
+		[" a ", "a"],
+	);
+	assert.deepEqual(untrimmed.estimate, { floor: "1F", x: 0, y: 0 });
+});
